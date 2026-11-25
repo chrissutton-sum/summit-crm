@@ -34,10 +34,13 @@ async function requireAuth(req, res, next) {
     return res.status(401).json({ error: 'Invalid or expired token' });
   }
   try {
-    const { rows } = await pool.query('SELECT active FROM accounts WHERE id = $1', [payload.accountId]);
+    const { rows } = await pool.query('SELECT active, is_admin FROM accounts WHERE id = $1', [payload.accountId]);
     if (!rows[0] || rows[0].active === false) {
       return res.status(403).json({ error: 'This login has been deactivated.' });
     }
+    // Admin rights come from the database, not the token, so promoting or
+    // demoting someone takes effect right away instead of at their next sign-in.
+    payload.isAdmin = !!rows[0].is_admin;
   } catch (e) {
     console.error('requireAuth: could not verify account is active', e);
     return res.status(500).json({ error: 'Could not verify account' });

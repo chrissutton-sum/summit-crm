@@ -286,6 +286,7 @@ async function refreshAccountsStatus(){
 async function boot(){
  el('loginScreen').style.display='none';el('app').style.display='block';
  MYNAME=(JSON.parse(atob(TOKEN.split('.')[1]))||{}).username||'';
+ try{const r=await api('/api/me');if(r.ok)IS_ADMIN=!!(await r.json()).isAdmin}catch(e){}
  await pullData(true);
  seenWins=new Set(winKeys());seenParty=S.party?.id||'';
  await refreshGoogleStatus();
@@ -1220,7 +1221,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(t&
 // Global quick search: ⌘K / Ctrl+K from anywhere in the signed-in app.
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&el('app').style.display!=='none'){e.preventDefault();A.search()}});
 document.addEventListener('change',e=>{const t=e.target,c=t.dataset.c;if(t.id==='who')return render();if(!c)return;const id=t.dataset.id;
- if(c==='ldisp'){const l=S.leads.find(l=>l.id===id);if(!canWorkLead(l))return render();l.disposition=t.value;logEv('L'+id,'Status → '+t.value);autoFollowUpOnProposal(l);save('leads','tasks')}if(c==='ulevel'){S.users.find(u=>u.id===id).level=t.value;save('users');(async()=>{try{await api('/api/accounts/admin',{method:'PATCH',body:JSON.stringify({userId:id,isAdmin:t.value==='admin'})});if(t.value==='admin')alert('If they already have a login, they need to sign out and back in to see admin controls.')}catch(e){}})()}if(c==='titem'){const k=S.tasks.find(x=>x.id===id),i=k.items.find(x=>x.id===t.dataset.s);i.done=t.checked;save('tasks')}if(c==='pstat'){S.props.find(x=>x.id===id).status=t.value;save('props')}
+ if(c==='ldisp'){const l=S.leads.find(l=>l.id===id);if(!canWorkLead(l))return render();l.disposition=t.value;logEv('L'+id,'Status → '+t.value);autoFollowUpOnProposal(l);save('leads','tasks')}if(c==='ulevel'){S.users.find(u=>u.id===id).level=t.value;save('users');if(t.value==='admin')alert('They get full admin rights right away. If they have the CRM open, they should refresh the page.')}if(c==='titem'){const k=S.tasks.find(x=>x.id===id),i=k.items.find(x=>x.id===t.dataset.s);i.done=t.checked;save('tasks')}if(c==='pstat'){S.props.find(x=>x.id===id).status=t.value;save('props')}
  if(c==='lown'){if(isStaff())return render();S.leads.find(l=>l.id===id).owner=t.value;save('leads')}
  if(c==='lpsz'){leadPageSz=+t.value;leadPage=0;try{localStorage.setItem('scgLeadPageSz',leadPageSz)}catch(e){}return render()}
  if(c==='lbOut'){const o=new Set(S.cfg.lbOut||[]);t.checked?o.delete(id):o.add(id);S.cfg.lbOut=[...o];save('cfg')}

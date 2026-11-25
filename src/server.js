@@ -122,6 +122,39 @@ app.get('/api/accounts', requireAuth, requireAdmin, async (req, res) => {
 });
 
 // ---- CRM data (single shared JSON blob, same shape the old claude.ai db doc used) ----
+app.get('/api/me', requireAuth, (req, res) => {
+  res.json({ userId: req.account.userId, username: req.account.username, isAdmin: req.account.isAdmin });
+});
+
+// The Admin/Staff dropdown in Settings → Team (users[].level) is the one
+// switch for admin rights. Logins keep their own is_admin flag (used by the
+// account, DocuSign, Insights and leaderboard admin routes), so it is copied
+// from the level on boot and on every save. Staff can't promote anyone,
+// themselves included, and the last admin login can't be demoted.
+function keepLevels(before, after, isAdmin) {
+  if (isAdmin || !before || !Array.isArray(after.users)) return;
+  const old = new Map((before.users || []).map(u => [u.id, u.level]));
+  for (const u of after.users) {
+    if (old.has(u.id)) { if (old.get(u.id) === undefined) delete u.level; else u.level = old.get(u.id); }
+    else u.level = 'staff';
+  }
+}
+async function syncAdminFlags(data, db = pool) {
+  const users = Array.isArray(data?.users) ? data.users : [];
+  if (!users.length) return;
+  const admins = users.filter(u => u.level !== 'staff').map(u => u.id);
+  const staff = users.filter(u => u.level === 'staff').map(u => u.id);
+  const { rows } = await db.query(
+    'SELECT count(*)::int AS n FROM accounts WHERE active IS NOT FALSE AND (user_id = ANY($1) OR (is_admin AND NOT user_id = ANY($2)))',
+    [admins, staff]);
+  if (!rows[0].n) { console.warn('[admins] not syncing: it would leave no active admin login'); return; }
+  const r = await db.query(
+    `UPDATE accounts SET is_admin = (user_id = ANY($1))
+      WHERE (user_id = ANY($1) OR user_id = ANY($2)) AND is_admin IS DISTINCT FROM (user_id = ANY($1))
+      RETURNING username, is_admin`, [admins, staff]);
+  for (const a of r.rows) console.log(`[admins] ${a.username} is now ${a.is_admin ? 'an admin' : 'staff'}`);
+}
+
 app.get('/api/data', requireAuth, async (req, res) => {
   const { rows } = await pool.query('SELECT data FROM crm_data WHERE id = 1');
   res.json(rows[0] ? rows[0].data : {});
@@ -139,7 +172,9 @@ app.put('/api/data', requireAuth, async (req, res) => {
     stampWonAt(rows[0]?.data, data);
     trophies.keepTrophies(rows[0]?.data, data);
     keepParty(rows[0]?.data, data);
+    keepLevels(rows[0]?.data, data, req.account.isAdmin);
     await client.query('UPDATE crm_data SET data = $1, updated_at = now() WHERE id = 1', [data]);
+    await syncAdminFlags(data, client);
     await client.query('COMMIT');
     const mb = Number(req.get('content-length') || 0) / 1048576;
     if (mb > 15) console.warn(`[save] CRM document is ${mb.toFixed(1)} MB; the save limit is 25 MB`);
@@ -430,6 +465,7 @@ init()
   .then(() => oauth.initTables())
   .then(() => push.initTable())
   .then(() => ensureNotInterestedDisp())
+  .then(async () => syncAdminFlags(await getData()).catch(e => console.error('[admins] sync failed:', e.message)))
   .then(() => {
     app.listen(PORT, () => console.log(`Summit CRM server listening on :${PORT}`));
     push.startPeriodicChecks(getData);
