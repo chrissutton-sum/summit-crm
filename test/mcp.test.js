@@ -194,6 +194,16 @@ test('leads carry a website', { skip }, async () => {
   assert.ok(found.data.results.some(r => r.id === l.data.id));
 });
 
+test('leads carry an address', { skip }, async () => {
+  const { access_token: t } = await connect('alex');
+  const l = await call(t, 'create_lead', { company: 'Payette Plumbing', address: ' 410 Main St, Boise, ID 83702 ' });
+  assert.equal(l.data.address, '410 Main St, Boise, ID 83702');
+  const u = await call(t, 'update_lead', { id: l.data.id, address: '12 River Rd, Eagle, ID 83616' });
+  assert.equal(u.data.address, '12 River Rd, Eagle, ID 83616');
+  const found = await call(t, 'search_crm', { query: 'River Rd' });
+  assert.ok(found.data.results.some(r => r.id === l.data.id));
+});
+
 test('staff logins can see every lead but only change their own', { skip }, async () => {
   const { access_token: t } = await connect('jordan');
   const seen = await call(t, 'get_lead', { id: 'old1' });

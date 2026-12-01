@@ -100,6 +100,7 @@ function mount(app) {
         phone: b.phone || '',
         email: '',
         website: b.website || '',
+        address: b.address || '',
         source: 'Cold outreach',
         disposition: data.cfg?.disps?.[0] || 'New Lead',
         value: 0,
